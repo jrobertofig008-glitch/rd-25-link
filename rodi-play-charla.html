@@ -409,12 +409,25 @@ function enviarCaptura() {
   else verOido("😴 Esperando «" + $("palabra").value + "»…");
   if (oido.rec) try { oido.rec.stop(); } catch (e) {}   // limpia lo oído; se vuelve a encender solo
 }
+// Chrome en Android repite la frase entera en cada resultado («hola», «hola cómo», «hola cómo estás»…); en PC llegan trozos nuevos.
+// Se juntan sin repetir: si un resultado contiene lo ya oído, lo reemplaza; si ya está contenido, se ignora; si es nuevo, se añade.
+function unirResultados(res) {
+  let acc = ""; const n = (t) => sinT(t).replace(/[^a-z0-9ñ ]/g, "").replace(/\s+/g, " ").trim();
+  for (let i = 0; i < res.length; i++) {
+    const t = String(res[i][0].transcript || "").trim(); if (!t) continue;
+    const a = n(acc), b = n(t);
+    if (!a || b.startsWith(a)) acc = t;            // versión más larga de lo mismo
+    else if (a.endsWith(b) || a.includes(b)) continue;   // repetido
+    else acc = acc + " " + t;                      // trozo nuevo
+  }
+  return acc.trim();
+}
 function iniciarOido() {
   if (!SR || !oido.on || oido.pausado || oido.rec) return;
   const rec = new SR(); oido.rec = rec;
   rec.lang = "es-MX"; rec.continuous = true; rec.interimResults = true;
   rec.onresult = (ev) => {
-    let todo = ""; for (let i = 0; i < ev.results.length; i++) todo += ev.results[i][0].transcript + " ";
+    const todo = unirResultados(ev.results);
     const palabras = todo.trim().split(/\s+/);
     if (oido.modo === "dormido") {
       const i = buscarFrase(palabras);
