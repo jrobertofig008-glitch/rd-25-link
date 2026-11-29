@@ -442,7 +442,12 @@ function botonMic() { $("mic").textContent = oido.on ? "🎤 Micrófono ENCENDID
 $("mic").onclick = () => {
   if (!SR) { verOido("✗ Este navegador no reconoce la voz: usa Chrome o Edge."); return; }
   oido.on = !oido.on; botonMic();
-  if (oido.on) { oido.modo = "dormido"; oido.mensaje = ""; iniciarOido(); }
+  if (oido.on) {   // pide el permiso del micrófono de forma explícita (Chrome muestra «Permitir»), y luego escucha
+    verOido("🎤 Pidiendo permiso del micrófono…");
+    (navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: true }) : Promise.resolve(null))
+      .then(st => { if (st) st.getTracks().forEach(t => t.stop()); oido.modo = "dormido"; oido.mensaje = ""; iniciarOido(); })
+      .catch(() => { oido.on = false; botonMic(); verOido("✗ Sin permiso del micrófono. Toca el candado junto a la dirección → Permisos → Micrófono → Permitir, y vuelve a encenderlo."); });
+  }
   else { clearTimeout(oido.fin); clearTimeout(oido.limite); if (oido.rec) try { oido.rec.abort(); } catch (e) {} oido.rec = null; verOido("Micrófono apagado."); }
 };
 $("enviarEscrito").onclick = () => { const t = $("escrito").value; $("escrito").value = ""; enviarVoz(t); };

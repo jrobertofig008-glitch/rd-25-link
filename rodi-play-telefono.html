@@ -169,7 +169,7 @@
   <div id="regaloAnim"></div>
   <div id="dot"></div>
   <div id="overlay">
-    <div class="row"><button id="vGB">🎮 Game Boy</button><button id="vDib">🎨 Dibujo</button></div>
+    <div class="row"><button id="vGB">🎮 Game Boy</button><button id="vDib">🎨 Dibujo</button><button id="irCharla" title="Abre la página de charla (aparte del stream)">💬 Charla con Rodi</button></div>
     <div id="ovStatus"></div>
     <div class="row">
       <button id="reconnect">Volver a conectar</button>
@@ -1498,6 +1498,7 @@ function vista(cual) {
   $("vGB").classList.toggle("vsel", cual !== "dib"); $("vDib").classList.toggle("vsel", cual === "dib");
   setGain(); ajustarDib();
 }
+$("irCharla").onclick = () => { location.href = "rodi-play-charla.html"; };   // la charla por voz es otra página (con micrófono)
 $("vGB").onclick = () => vista("gb"); $("vDib").onclick = () => vista("dib");
 function ajustarDib() {   // el lienzo cabe entero en el hueco del Game Boy, sin deformarse
   const cv = $("dib"), cap = 34, horiz = innerWidth > innerHeight, directo = document.body.classList.contains("directo");
