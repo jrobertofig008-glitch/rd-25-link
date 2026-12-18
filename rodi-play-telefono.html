@@ -69,6 +69,17 @@
   #galeria .nom { flex: 1; font-size: 14px; color: var(--muted); }
   #galeria button { padding: 8px 10px; }
   .ttsim { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  /* vista «SNES»: la Super Nintendo de Rodi a pantalla completa, en horizontal (se gira si el teléfono está en vertical) */
+  #snesBox { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: #000; overflow: hidden; }
+  body.vsnes #snesBox { display: flex; }
+  body.vsnes #screen, body.vsnes #dibBox, body.vsnes #vtBox, body.vsnes #iaAviso { display: none !important; }
+  #snesRot { display: flex; flex-direction: column; align-items: center; flex: none; transform-origin: center center; }
+  #snesCv { display: block; background: #000; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #snesCap { width: 100%; height: 28px; overflow: hidden; text-align: center; font: 700 14px/28px system-ui, sans-serif; color: #e6e1ff; background: #1a1726; white-space: nowrap; text-overflow: ellipsis; padding: 0 6px; }
+  #snesLista { max-height: 40vh; overflow: auto; margin: 6px 0; font-size: 14px; color: var(--muted); }
+  #snesLista .item { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+  #snesLista .nom { flex: 1; }
+  #snesLista button { padding: 8px 10px; }
   @media (min-aspect-ratio: 1/1) {
     body.directo.playing #game { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
     body.directo #screen { width: auto; height: calc(100vh - 32px); }
@@ -150,6 +161,17 @@
     <div id="galeria"></div>
   </section>
 
+  <section>
+    <h2>8 · Super Nintendo de Rodi (vista «🕹️ SNES»)</h2>
+    <p>Para ver a Rodi jugar Tetris Attack. Elige la misma ROM de Super Nintendo que usa Rodi (Tetris Attack, USA); se guarda en este teléfono.</p>
+    <div class="row"><button id="snesPick">Elegir ROM de Super Nintendo (.sfc / .smc)</button><input type="file" id="snesFile" accept=".sfc,.smc,application/octet-stream" hidden></div>
+    <p id="snesRomInfo">Sin ROM.</p>
+    <p>La CLAVE SNES es OTRA, distinta de la del Game Boy y de la del dibujo: la muestra el programa de Super Nintendo de Rodi al arrancar («CLAVE SNES»).</p>
+    <div class="row" style="gap:6px;align-items:center"><input id="passS" type="password" placeholder="clave SNES: palabra-palabra-palabra-palabra-palabra" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1"><button id="verPassS" type="button">Ver</button></div>
+    <p id="passSInfo"></p>
+    <p>En el juego, el botón «🕹️ SNES» cambia a esta vista: la imagen se pone en horizontal (gira el teléfono). «📼 Repeticiones» muestra las partidas que Rodi jugó, para verlas a velocidad normal.</p>
+  </section>
+
   <section id="appBox">
     <h2>Abrir como app (para el directo)</h2>
     <div class="row"><button id="install" hidden>Instalar como app</button></div>
@@ -166,10 +188,13 @@
   <canvas id="screen" width="160" height="144"></canvas>
   <div id="dibBox"><canvas id="dib" width="512" height="512"></canvas><div id="dibCap"></div><div id="dibTelon">🎨 Esperando el dibujo de Rodi…</div><div id="dibRef" hidden><img alt=""><span>Referencia de Rodi</span></div><div id="dibMarca" hidden>Retoque sobre imagen importada</div></div>
   <div id="vtBox"><img id="vtImg" alt=""><div id="subtitulo"></div></div>
+  <div id="snesBox"><div id="snesRot"><canvas id="snesCv" width="256" height="224"></canvas><div id="snesCap"></div></div></div>
   <div id="regaloAnim"></div>
   <div id="dot"></div>
   <div id="overlay">
-    <div class="row"><button id="vGB">🎮 Game Boy</button><button id="vDib">🎨 Dibujo</button><button id="irCharla" title="Abre la página de charla (aparte del stream)">💬 Charla con Rodi</button></div>
+    <div class="row"><button id="vGB">🎮 Game Boy</button><button id="vDib">🎨 Dibujo</button><button id="vSnes">🕹️ SNES</button><button id="irCharla" title="Abre la página de charla (aparte del stream)">💬 Charla con Rodi</button></div>
+    <div class="row" id="snesBar" hidden><button id="snesRep">📼 Repeticiones</button><button id="snesVivo" hidden>🔴 Volver al vivo</button><button id="snesPausa" hidden>⏸ Pausa</button><button id="snesVel" hidden>Velocidad ×1</button><button id="snesGiro" title="Gira la imagen hacia el otro lado">↻ Girar</button></div>
+    <div id="snesLista" hidden></div>
     <div id="ovStatus"></div>
     <div class="row">
       <button id="reconnect">Volver a conectar</button>
@@ -525,7 +550,8 @@ async function makeEmu(mode) {
 function setGain() {
   if (!gainNode) return;
   const v = (Number($("vol").value) || 0) / 100;
-  gainNode.gain.setTargetAtTime(document.body.classList.contains("vdib") ? 0 : speech.busy ? v * 0.3 : v, audioCtx.currentTime, 0.08);
+  gainNode.gain.setTargetAtTime(document.body.classList.contains("vdib") || document.body.classList.contains("vsnes") ? 0 : speech.busy ? v * 0.3 : v, audioCtx.currentTime, 0.08);
+  if (window.SNES) SNES.ganancia();
 }
 function pushAudio() {
   if (!audioCtx || audioCtx.state !== "running") return;
@@ -879,8 +905,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && do
 
 $("start").onclick = async () => {
   const pass = ENLACE.normalize($("pass").value);
-  if (!rom) { $("startInfo").textContent = "Primero elige la ROM."; return; }
-  if (!pass) { $("startInfo").textContent = "La clave deben ser las 5 palabras que te dio Rodi."; return; }
+  const soloSnes = (!rom || !pass) && window.SNES && SNES.preparado();   // solo la Super Nintendo: no hace falta lo del Game Boy
+  if (!rom && !soloSnes) { $("startInfo").textContent = "Primero elige la ROM."; return; }
+  if (!pass && !soloSnes) { $("startInfo").textContent = "La clave deben ser las 5 palabras que te dio Rodi."; return; }
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     gainNode = gainNode || audioCtx.createGain(); gainNode.connect(audioCtx.destination); await audioCtx.resume(); setGain();
@@ -889,6 +916,8 @@ $("start").onclick = async () => {
   document.body.classList.add("playing");
   try { await document.documentElement.requestFullscreen(); } catch (e) {}
   keepAwake();
+  if (window.SNES && SNES.preparado()) SNES.iniciar();
+  if (soloSnes) { vista("snes"); if ($("ttOn").checked) ttConectar(); iniciarDibujo(); return; }
   if (session) session.stop();
   sync.live = false; sync.ep = 0; sync.queue = []; sync.pending.clear();
   session = new ENLACE.Session(pass, "tel", ["g", "c"], (letter, m) => {
@@ -912,13 +941,14 @@ setInterval(() => {
     "Comprobaciones: " + sync.checks + " correctas" + (sync.mismatches ? " · desfases corregidos: " + sync.mismatches : ""),
     "Comentarios en cola: " + speech.queue.length + (speech.busy ? " · hablando" : ""),
     "TikTok: " + TT.estado + " · " + TT.regalos + " regalos, " + TT.comentarios + " comentarios",
+    "Super Nintendo: " + (window.SNES ? SNES.estadoTexto() : "-"),
     "Dibujo: " + (!DIB.session ? "sin clave del dibujo (sección 7)" : (DIB.session.ok ? "conectado" : "conectando…") + (DIB.libre ? " · Rodi está en modo libre (no transmite)" : DIB.n ? " · última orden n." + DIB.n : " · esperando a Rodi")),
   ];
   if (statusMsg) lines.push(statusMsg);
   $("ovStatus").textContent = lines.join("\n");
 }, 500);
 $("game").onclick = (ev) => { if (ev.target.closest("#overlay")) return; $("overlay").classList.toggle("show"); };
-$("reconnect").onclick = () => { if (session) session.connect(); askState(true); if (DIB.session) DIB.session.connect(); };
+$("reconnect").onclick = () => { if (session) session.connect(); askState(true); if (DIB.session) DIB.session.connect(); if (window.SNES) SNES.reconectar(); };
 $("fullscreen").onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch (e) {} };
 $("backSetup").onclick = () => { document.body.classList.remove("playing"); $("overlay").classList.remove("show"); };
 getModule();
@@ -1494,12 +1524,12 @@ $("passD").value = store.get("tel:passD") || "";
 $("verPassD").onclick = () => { $("passD").type = "text"; setTimeout(() => { $("passD").type = "password"; }, 3000); };
 $("passD").oninput = () => { const ok = ENLACE.normalize($("passD").value); if (ok) store.set("tel:passD", ok); $("passDInfo").textContent = $("passD").value.trim() ? (ok ? (ok === ENLACE.normalize($("pass").value) ? "OJO: es la misma clave del juego; la del dibujo es otra." : "Clave válida.") : "Deben ser las 5 palabras de la CLAVE DEL DIBUJO.") : ""; $("passDInfo").className = ok ? "ok" : "bad"; };
 function vista(cual) {
-  document.body.classList.toggle("vdib", cual === "dib"); store.set("tel:vista", cual);
-  $("vGB").classList.toggle("vsel", cual !== "dib"); $("vDib").classList.toggle("vsel", cual === "dib");
-  setGain(); ajustarDib();
+  document.body.classList.toggle("vdib", cual === "dib"); document.body.classList.toggle("vsnes", cual === "snes"); store.set("tel:vista", cual);
+  $("vGB").classList.toggle("vsel", cual !== "dib" && cual !== "snes"); $("vDib").classList.toggle("vsel", cual === "dib"); $("vSnes").classList.toggle("vsel", cual === "snes");
+  setGain(); ajustarDib(); if (window.SNES) SNES.alCambiarVista(cual === "snes");
 }
 $("irCharla").onclick = () => { location.href = "rodi-play-charla.html"; };   // la charla por voz es otra página (con micrófono)
-$("vGB").onclick = () => vista("gb"); $("vDib").onclick = () => vista("dib");
+$("vGB").onclick = () => vista("gb"); $("vDib").onclick = () => vista("dib"); $("vSnes").onclick = () => vista("snes");
 function ajustarDib() {   // el lienzo cabe entero en el hueco del Game Boy, sin deformarse
   const cv = $("dib"), cap = 34, horiz = innerWidth > innerHeight, directo = document.body.classList.contains("directo");
   const W = directo && horiz ? innerWidth * 0.6 : innerWidth, H = (directo ? (horiz ? innerHeight - 32 : innerHeight * 0.62) : innerHeight) - cap;
@@ -1654,7 +1684,7 @@ async function verGaleria() {
     row.append(img, nom, bajar, borrar); box.appendChild(row);
   }
 }
-verGaleria(); vista(store.get("tel:vista") === "dib" ? "dib" : "gb");
+verGaleria(); vista(["dib", "snes"].includes(store.get("tel:vista")) ? store.get("tel:vista") : "gb");
 
 // ---------- abrir como app: sin barra de dirección (para transmitir) ----------
 const comoApp = () => matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches;
@@ -1671,6 +1701,307 @@ if ("serviceWorker" in navigator && window.isSecureContext && location.protocol 
 
 // gancho de pruebas (solo lectura)
 window.__tel = { get sync() { return { live: sync.live, ep: sync.ep, checks: sync.checks, mismatches: sync.mismatches, behind: sync.behind }; }, hash: () => emu ? stateHash(getState()) : 0, ticks: () => emu ? ticks() : 0 };
+</script>
+<script>
+// ---------- vista «🕹️ SNES»: la Super Nintendo de Rodi (Tetris Attack), en vivo y en repeticiones ----------
+// Corre aquí el MISMO snes9x.wasm que la PC de Rodi; solo llegan el estado, las pulsaciones con su cuadro y las huellas.
+// Clave propia (distinta de la del Game Boy y de la del dibujo). Nada de esto cambia la vista del Game Boy.
+const SNES = (() => {
+  "use strict";
+  const CRC_TA = 0x6C128210, FPS = 60.0988, RATE = 32040;
+  const S = { core: null, cargando: null, ramv: null, rom: null, cuadro: 0, m1: 0, m2: 0,
+    ses: null, conn: "", via: "", ep: 0, live: false, horizon: 0, queue: [], parts: null, pending: new Map(), lastAsk: 0, checks: 0, malos: 0, txSeen: 0, behind: 0,
+    acum: 0, last: 0, raf: 0, activo: false, img: null, w: 0, h: 0, gain: null, audioAt: 0, abuf: null, an: 0,
+    rep: null, repParts: null, repPide: "", lista: null, aviso: "", maxAtraso: 30, giro: Number(store.get("tel:snesGiro") || "90") };
+  const cv = $("snesCv"), ctx = cv.getContext("2d");
+
+  // ---------- ROM de la Super Nintendo (guardada en este teléfono) ----------
+  async function romGuardar(bytes, name) { try { const db = await idb(); db.transaction("rom", "readwrite").objectStore("rom").put({ bytes, name }, "snes"); } catch (e) {} }
+  async function romLeer() { try { const db = await idb(); return await new Promise((res) => { const q = db.transaction("rom").objectStore("rom").get("snes"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
+  function ponerRom(bytes, name) {
+    if (bytes.length % 1024 === 512) bytes = bytes.slice(512);   // cabecera de copiadora: fuera (igual que en la PC)
+    S.rom = { bytes, name, crc: crc32(bytes) };
+    const el = $("snesRomInfo"); el.textContent = name + " · CRC32 " + hex(S.rom.crc) + (S.rom.crc === CRC_TA ? " · Tetris Attack (USA): coincide con la de Rodi" : " · OJO: no es la Tetris Attack (USA) de Rodi (" + hex(CRC_TA) + ")");
+    el.className = S.rom.crc === CRC_TA ? "ok" : "bad";
+  }
+  $("snesPick").onclick = () => $("snesFile").click();
+  $("snesFile").onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (!f) return; const b = new Uint8Array(await f.arrayBuffer()); ponerRom(b, f.name); romGuardar(b, f.name); if (S.core) { S.core = null; S.cargando = null; } };
+  romLeer().then(r => { if (r && r.bytes) ponerRom(new Uint8Array(r.bytes), r.name); });
+
+  // ---------- clave SNES ----------
+  $("passS").value = store.get("tel:passS") || "";
+  $("verPassS").onclick = () => { $("passS").type = "text"; setTimeout(() => { $("passS").type = "password"; }, 3000); };
+  $("passS").oninput = () => {
+    const ok = ENLACE.normalize($("passS").value); if (ok) store.set("tel:passS", ok);
+    const igual = ok && (ok === ENLACE.normalize($("pass").value) || ok === ENLACE.normalize($("passD").value));
+    $("passSInfo").textContent = $("passS").value.trim() ? (ok ? (igual ? "OJO: es la misma clave del Game Boy o del dibujo; la de la Super Nintendo es otra." : "Clave válida.") : "Deben ser las 5 palabras de la CLAVE SNES que muestra el programa de Rodi.") : "";
+    $("passSInfo").className = ok && !igual ? "ok" : "bad";
+  };
+
+  // ---------- núcleo snes9x (WebAssembly, el mismo archivo que usa Rodi) ----------
+  function imports(getMem) {
+    const ok = 0, EBADF = 8, ENOSYS = 52;
+    const u32 = (p, v) => new DataView(getMem().buffer).setUint32(p, v, true);
+    const w = {
+      environ_get: () => ok, environ_sizes_get: (c, s) => { u32(c, 0); u32(s, 0); return ok; },
+      clock_time_get: (id, prec, out) => { new DataView(getMem().buffer).setBigUint64(out, 0n, true); return ok; },
+      fd_write: (fd, iovs, n, out) => { const dv = new DataView(getMem().buffer); let t = 0; for (let i = 0; i < n; i++) t += dv.getUint32(iovs + i * 8 + 4, true); u32(out, t); return ok; },
+      fd_prestat_get: () => EBADF, proc_exit: (c) => { throw new Error("el núcleo terminó (" + c + ")"); },
+    };
+    return { wasi_snapshot_preview1: new Proxy(w, { get: (t, k) => t[k] || (() => ENOSYS) }) };
+  }
+  const desinflar = async (bytes, fmt) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer());
+  function nucleo() {
+    if (S.core) return Promise.resolve(S.core);
+    if (S.cargando) return S.cargando;
+    S.cargando = (async () => {
+      if (!S.rom) throw new Error("Falta la ROM de la Super Nintendo (Ajustes → 8).");
+      S.aviso = "Cargando la Super Nintendo…";
+      const r = await fetch("rodi-snes9x.wasm.gz"); if (!r.ok) throw new Error("no encontré rodi-snes9x.wasm.gz junto a la página");
+      const crudo = new Uint8Array(await r.arrayBuffer());
+      const wasm = crudo[0] === 0x1f && crudo[1] === 0x8b ? await desinflar(crudo, "gzip") : crudo;   // por si el servidor ya lo entregó descomprimido
+      let mem; const { instance } = await WebAssembly.instantiate(wasm, imports(() => mem));
+      const e = instance.exports; mem = e.memory;
+      if (e._initialize) e._initialize(); e.s9_init();
+      const p = e.s9_alloc(S.rom.bytes.length); new Uint8Array(e.memory.buffer, p, S.rom.bytes.length).set(S.rom.bytes);
+      if (!e.s9_load(p, S.rom.bytes.length)) throw new Error("snes9x no aceptó la ROM");
+      S.core = e; S.ramv = null; S.aviso = ""; return e;
+    })();
+    S.cargando.catch(e => { S.aviso = e.message; S.cargando = null; });
+    return S.cargando;
+  }
+  const ram = () => { const e = S.core; if (!S.ramv || S.ramv.buffer !== e.memory.buffer) S.ramv = new Uint8Array(e.memory.buffer, e.s9_ram(), 0x20000); return S.ramv; };
+  const huella = () => { const b = ram(); let h = 2166136261 >>> 0; for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 16777619) >>> 0; } return h; };
+  function restaurar(bytes) { const e = S.core, q = e.s9_alloc(bytes.length); new Uint8Array(e.memory.buffer, q, bytes.length).set(bytes); const ok = e.s9_restore(q, bytes.length); e.s9_free(q); S.ramv = null; return !!ok; }
+  function correr(conAudio) {
+    const e = S.core; e.s9_pad(0, S.m1); e.s9_pad(1, S.m2); e.s9_run(); S.cuadro++;
+    if (conAudio) sonido();
+  }
+
+  // ---------- imagen y sonido ----------
+  function pintar() {
+    const e = S.core, w = e.s9_fb_w(), h = e.s9_fb_h(); if (!w || !h) return;
+    if (w !== S.w || h !== S.h) { S.w = w; S.h = h; cv.width = w; cv.height = h; S.img = ctx.createImageData(w, h); ajustar(); }
+    const fb = new Uint16Array(e.memory.buffer, e.s9_fb(), w * h), d = S.img.data;
+    for (let i = 0, j = 0; i < fb.length; i++, j += 4) { const v = fb[i]; d[j] = (v >> 8) & 0xF8 | (v >> 13); d[j + 1] = (v >> 3) & 0xFC | ((v >> 9) & 3); d[j + 2] = (v << 3) & 0xF8 | ((v >> 2) & 7); d[j + 3] = 255; }
+    ctx.putImageData(S.img, 0, 0);
+  }
+  function ganancia() {
+    if (!audioCtx) return;
+    if (!S.gain) { S.gain = audioCtx.createGain(); S.gain.connect(audioCtx.destination); }
+    const v = (Number($("vol").value) || 0) / 100, ver = document.body.classList.contains("vsnes");
+    S.gain.gain.setTargetAtTime(ver ? (speech.busy ? v * 0.3 : v) : 0, audioCtx.currentTime, 0.08);
+  }
+  function sonido() {
+    if (!audioCtx || audioCtx.state !== "running" || !S.gain) return;
+    const e = S.core, n = e.s9_audio_n(); if (!n) return;
+    const a = new Int16Array(e.memory.buffer, e.s9_audio(), n * 2);
+    if (!S.abuf) { S.abuf = [new Float32Array(4096), new Float32Array(4096)]; S.an = 0; }
+    for (let i = 0; i < n; i++) {
+      S.abuf[0][S.an] = a[2 * i] / 32768; S.abuf[1][S.an] = a[2 * i + 1] / 32768;
+      if (++S.an === 2048) soltarAudio();
+    }
+  }
+  function soltarAudio() {
+    const now = audioCtx.currentTime; if (!S.audioAt || S.audioAt < now) S.audioAt = now + 0.08;
+    if (S.audioAt > now + 0.4) { S.an = 0; return; }   // demasiado adelantado: se omite este trozo
+    const ab = audioCtx.createBuffer(2, S.an, RATE); ab.copyToChannel(S.abuf[0].subarray(0, S.an), 0); ab.copyToChannel(S.abuf[1].subarray(0, S.an), 1);
+    const src = audioCtx.createBufferSource(); src.buffer = ab; src.connect(S.gain); src.start(S.audioAt); S.audioAt += S.an / RATE; S.an = 0;
+  }
+
+  // ---------- imagen en horizontal ----------
+  function ajustar() {
+    const box = $("snesRot"); if (!box) return;
+    const W = innerWidth, H = innerHeight, vertical = H > W, cap = 28, asp = 4 / 3;
+    let w, h;
+    if (vertical) { w = Math.min(H, (W - cap) * asp); h = w / asp; box.style.transform = "rotate(" + (S.giro === 270 ? -90 : 90) + "deg)"; }
+    else { w = Math.min(W, (H - cap) * asp); h = w / asp; box.style.transform = "none"; }
+    cv.style.width = Math.floor(w) + "px"; cv.style.height = Math.floor(h) + "px"; box.style.width = Math.floor(w) + "px";
+  }
+  addEventListener("resize", ajustar);
+  $("snesGiro").onclick = () => { S.giro = S.giro === 270 ? 90 : 270; store.set("tel:snesGiro", String(S.giro)); ajustar(); };
+
+  // ---------- enlace ----------
+  function enviar(m) { if (S.ses && S.ses.ok) S.ses.send("p", m).catch(() => {}); }
+  function pedirEstado(forzar) { if (!S.ses || !S.ses.ok || S.rep) return; if (!forzar && Date.now() - S.lastAsk < 4000) return; S.lastAsk = Date.now(); enviar({ t: "pide" }); }
+  async function aplicarEstado(P) {
+    try {
+      await nucleo();
+      if (P.crc !== S.rom.crc) { S.live = false; S.aviso = "La ROM de la Super Nintendo de este teléfono no es la misma que la de Rodi (Rodi: " + hex(P.crc) + ", aquí: " + hex(S.rom.crc) + ")."; return; }
+      let bytes = b64ToBytes(P.data); if (P.z) bytes = await desinflar(bytes, "deflate");
+      if (P.ep < S.ep || S.rep) return;   // viendo una repetición: al volver se pide el estado de ese momento
+      if (!restaurar(bytes)) { S.aviso = "No se pudo cargar el estado recibido."; return; }
+      S.cuadro = P.k; S.m1 = P.m1; S.m2 = P.m2; S.ep = P.ep; S.live = true; S.aviso = "";
+      S.horizon = Math.max(P.k, S.pending.get("h" + P.ep) || 0);
+      S.queue = (S.pending.get(P.ep) || []).filter(x => x[0] >= P.k); S.pending.clear();
+      S.queue.sort((a, b) => a[0] - b[0]); pintar();
+    } catch (e) { S.aviso = e.message; }
+  }
+  function alMensaje(m) {
+    S.txSeen = Date.now();
+    if (!S.activo && S.queue.length > 20000) { S.live = false; S.queue = []; }   // vista apagada mucho rato: al volver se pide el estado
+    if (m.t === "st") {
+      if (!Number.isInteger(m.ep) || !Number.isInteger(m.i) || !Number.isInteger(m.n) || m.n < 1 || m.n > 64 || typeof m.d !== "string" || !Number.isInteger(m.k) || !Number.isInteger(m.m1) || !Number.isInteger(m.m2) || !Number.isInteger(m.crc)) return;
+      if (m.ep <= S.ep || m.i < 0 || m.i >= m.n) return;
+      if (!S.parts) S.parts = new Map();
+      let P = S.parts.get(m.ep);
+      if (!P) { P = { ep: m.ep, n: m.n, got: new Array(m.n), count: 0, k: m.k, m1: m.m1, m2: m.m2, crc: m.crc, z: !!m.z }; S.parts.set(m.ep, P); }
+      if (P.n !== m.n) return;
+      if (!P.got[m.i]) { P.got[m.i] = m.d; P.count++; }
+      if (P.count === P.n) { for (const e of [...S.parts.keys()]) if (e <= P.ep) S.parts.delete(e); aplicarEstado({ ep: P.ep, data: P.got.join(""), k: P.k, m1: P.m1, m2: P.m2, crc: P.crc, z: P.z }); }
+      while (S.parts.size > 3) S.parts.delete(Math.min(...S.parts.keys()));
+      return;
+    }
+    if (m.t === "lista") { if (Array.isArray(m.l)) { S.lista = m.l.slice(0, 40); verLista(); } return; }
+    if (m.t === "rp") return trozoRepeticion(m);
+    if (m.t === "rpno") { S.repPide = ""; S.aviso = "Rodi no pudo enviar esa repetición: " + String(m.why || "").slice(0, 60); return; }
+    if (!Number.isInteger(m.ep) || !Number.isInteger(m.k)) return;
+    const items = [];
+    if (m.t === "ev") {
+      if (!Array.isArray(m.e) || m.e.length > 5000) return;
+      for (const x of m.e) if (Array.isArray(x) && Number.isInteger(x[0]) && Number.isInteger(x[1]) && Number.isInteger(x[2]) && x[1] >= 0 && x[1] < 4096 && x[2] >= 0 && x[2] < 4096) items.push([x[0], "m", x[1], x[2]]);
+      items.push([m.k, "h"]);
+    } else if (m.t === "hs") { if (!Number.isInteger(m.h)) return; items.push([m.k, "c", m.h]); }
+    else return;
+    if (S.live && m.ep === S.ep) { for (const it of items) { if (it[1] === "h") S.horizon = Math.max(S.horizon, it[0]); else S.queue.push(it); } }
+    else if (m.ep > S.ep) {
+      const arr = S.pending.get(m.ep) || []; for (const it of items) if (it[1] !== "h") arr.push(it); S.pending.set(m.ep, arr);
+      for (const it of items) if (it[1] === "h") S.pending.set("h" + m.ep, Math.max(S.pending.get("h" + m.ep) || 0, it[0]));
+      while (S.pending.size > 12) S.pending.delete(S.pending.keys().next().value);
+    }
+  }
+  function iniciar() {
+    const pass = ENLACE.normalize($("passS").value);
+    if (S.ses) { S.ses.stop(); S.ses = null; }
+    if (!pass || !S.rom) return false;
+    S.live = false; S.ep = 0; S.queue = []; S.pending.clear(); S.parts = null;
+    nucleo().catch(() => {});
+    S.ses = new ENLACE.Session(pass, "tel", ["g"], (letra, m, rol) => { if (letra === "g" && rol === "tx" && m && typeof m.t === "string") alMensaje(m); }, (st, info) => { S.conn = st; S.via = info || S.via; });
+    S.ses.onUp = () => { enviar({ t: "hola" }); pedirEstado(true); };
+    S.ses.start().catch(e => { S.aviso = e.message; });
+    if (!S.raf) S.raf = requestAnimationFrame(bucle);
+    return true;
+  }
+  setInterval(() => { if (S.ses && S.ses.ok) enviar({ t: "hola" }); }, 10000);
+  setInterval(() => { if (S.ses && S.ses.ok && !S.live && !S.rep) pedirEstado(false); }, 1000);
+
+  // ---------- bucle: va un poco por detrás de Rodi, a velocidad normal ----------
+  function bucle(ms) {
+    S.raf = requestAnimationFrame(bucle);
+    const now = ms / 1000, dt = S.last ? Math.min(Math.max(now - S.last, 0), 0.25) : 1 / 60; S.last = now;
+    if (!S.core || !S.activo) return;
+    if (S.rep) return pasoRepeticion(dt);
+    if (!S.live) return;
+    const lag = (S.horizon - S.cuadro) / FPS; S.behind = lag;
+    if (lag > S.maxAtraso) { S.live = false; pedirEstado(true); return; }   // muy atrás (p. ej. al volver a esta vista): mejor el estado de ahora
+    const vel = lag > 8 ? 3 : lag > 3 ? 1.5 : lag < 0.1 ? 0.9 : 1;
+    S.acum = Math.min(S.acum + dt * FPS * vel, 12);
+    let n = Math.floor(S.acum); S.acum -= n; let corrio = false;
+    while (n-- > 0 && S.cuadro < S.horizon) {
+      S.queue.sort((a, b) => a[0] - b[0]);
+      while (S.queue.length && S.queue[0][0] <= S.cuadro) {
+        const it = S.queue.shift();
+        if (it[1] === "m") { S.m1 = it[2]; S.m2 = it[3]; }
+        else if (it[1] === "c" && it[0] === S.cuadro) { S.checks++; if (huella() !== it[2]) { S.malos++; S.live = false; S.aviso = "Desfase detectado: pidiendo el estado a Rodi…"; pedirEstado(true); return; } }
+      }
+      correr(vel <= 1.05); corrio = true;
+    }
+    if (corrio) pintar();
+  }
+
+  // ---------- repeticiones ----------
+  function verLista() {
+    const box = $("snesLista"); box.textContent = ""; box.hidden = false;
+    if (!S.lista || !S.lista.length) { box.textContent = "Rodi todavía no tiene partidas grabadas."; return; }
+    for (const p of S.lista) {
+      const row = document.createElement("div"); row.className = "item";
+      const t = document.createElement("span"); t.className = "nom";
+      const f = new Date(p.fecha); t.textContent = (isNaN(f) ? "" : f.toLocaleString("es-MX", { hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · ") + String(p.modo || "").slice(0, 60) + " · " + (p.seg | 0) + " s · " + String(p.res || "").slice(0, 60);
+      const b = document.createElement("button"); b.textContent = "▶ Ver";
+      b.onclick = (ev) => { ev.stopPropagation(); pedirRepeticion(String(p.id)); };
+      row.append(t, b); box.appendChild(row);
+    }
+  }
+  function pedirRepeticion(id) {
+    if (!/^\d{8}-\d{6}$/.test(id)) return;
+    S.repPide = id; S.repParts = null; S.aviso = "Pidiendo la repetición " + id + "…"; enviar({ t: "rep", id });
+  }
+  async function trozoRepeticion(m) {
+    if (m.id !== S.repPide || !Number.isInteger(m.i) || !Number.isInteger(m.n) || m.n < 1 || m.n > 120 || typeof m.d !== "string" || m.i < 0 || m.i >= m.n) return;
+    if (!S.repParts || S.repParts.n !== m.n) S.repParts = { n: m.n, got: new Array(m.n), count: 0 };
+    const P = S.repParts; if (!P.got[m.i]) { P.got[m.i] = m.d; P.count++; }
+    S.aviso = "Recibiendo la repetición… " + Math.round(P.count * 100 / P.n) + " %";
+    if (P.count < P.n) return;
+    S.repParts = null; S.repPide = "";
+    try {
+      await nucleo();
+      const txt = new TextDecoder().decode(await desinflar(b64ToBytes(P.got.join("")), "deflate"));
+      const d = JSON.parse(txt);
+      if (d.crc !== S.rom.crc) { S.aviso = "Esa repetición es de otra ROM."; return; }
+      if (!Array.isArray(d.entradas) || typeof d.estado !== "string") throw new Error("repetición mal formada");
+      const st = await desinflar(b64ToBytes(d.estado), "deflate");
+      if (!restaurar(st)) throw new Error("no se pudo cargar su estado inicial");
+      S.rep = { d, runs: d.entradas, i: 0, quedan: d.entradas.length ? d.entradas[0][0] : 0, hecho: 0, total: d.cuadros || 0, pausa: false, acum: 0 };
+      S.live = false; S.aviso = ""; $("snesLista").hidden = true; $("overlay").classList.remove("show");
+      botonesRep(); pintar();
+    } catch (e) { S.aviso = "No pude abrir la repetición: " + e.message; }
+  }
+  function pasoRepeticion(dt) {
+    const R = S.rep; if (R.pausa) return;
+    R.acum = Math.min(R.acum + dt * FPS * (R.vel || 1), 12);
+    let n = Math.floor(R.acum); R.acum -= n; let corrio = false;
+    while (n-- > 0) {
+      while (R.i < R.runs.length && R.quedan <= 0) { R.i++; R.quedan = R.i < R.runs.length ? R.runs[R.i][0] : 0; }
+      if (R.i >= R.runs.length) { R.fin = true; break; }
+      const run = R.runs[R.i]; S.m1 = run[1] | 0; S.m2 = run[2] | 0;
+      correr((R.vel || 1) <= 1.05); R.quedan--; R.hecho++; corrio = true;
+    }
+    if (corrio) pintar();
+    capRep();
+  }
+  const mmss = (c) => { const s = Math.round(c / FPS); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  function capRep() {
+    const R = S.rep; if (!R) return;
+    $("snesCap").textContent = "📼 " + String(R.d.modo || "").slice(0, 50) + " · " + mmss(R.hecho) + " / " + mmss(R.total) + (R.fin ? " · FIN: " + String(R.d.resultado || "").slice(0, 60) : R.pausa ? " · en pausa" : "");
+  }
+  function salirRepeticion() {
+    S.rep = null; botonesRep(); S.live = false; S.ep = 0; S.queue = []; S.pending.clear(); S.parts = null;
+    pedirEstado(true);
+  }
+  function botonesRep() {
+    const r = !!S.rep;
+    $("snesVivo").hidden = !r; $("snesPausa").hidden = !r; $("snesVel").hidden = !r;
+    if (r) { $("snesPausa").textContent = S.rep.pausa ? "▶ Seguir" : "⏸ Pausa"; $("snesVel").textContent = "Velocidad ×" + (S.rep.vel || 1); }
+  }
+  $("snesRep").onclick = () => { if (!S.ses || !S.ses.ok) { S.aviso = "Sin conexión con la Super Nintendo de Rodi."; return; } $("snesLista").hidden = false; $("snesLista").textContent = "Pidiendo la lista a Rodi…"; enviar({ t: "lista" }); };
+  $("snesVivo").onclick = () => salirRepeticion();
+  $("snesPausa").onclick = () => { if (S.rep) { S.rep.pausa = !S.rep.pausa; botonesRep(); capRep(); } };
+  $("snesVel").onclick = () => { if (S.rep) { S.rep.vel = (S.rep.vel || 1) === 1 ? 2 : 1; botonesRep(); } };
+
+  // ---------- vista ----------
+  function alCambiarVista(ver) {
+    S.activo = ver;
+    $("snesBar").hidden = !ver;
+    if (ver) {
+      if (!S.ses && document.body.classList.contains("playing")) iniciar();
+      try { if (document.fullscreenElement && screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {}); } catch (e) {}
+      ajustar(); S.last = 0;
+    } else { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} }
+    ganancia();
+  }
+  setInterval(() => {
+    if (!S.activo || S.rep) return;
+    $("snesCap").textContent = S.live ? (Date.now() - S.txSeen < 3000 ? "🔴 EN VIVO · Rodi juega Tetris Attack" + (S.behind > 1 ? " · " + S.behind.toFixed(1) + " s por detrás" : "") : "🔴 EN VIVO · esperando a Rodi (entre jugadas el juego se congela)") : (S.aviso || (S.ses ? "Esperando el juego de Rodi…" : "Pon la ROM y la CLAVE SNES en Ajustes → 8"));
+  }, 500);
+  function estadoTexto() {
+    if (!S.ses) return "sin clave SNES o sin ROM (Ajustes → 8)";
+    return (S.ses.ok ? "conectada" : S.conn === "fallo" ? "sin conexión, reintentando…" : "conectando…") + (S.rep ? " · viendo una repetición" : S.live ? " · en vivo (" + Math.max(0, S.behind).toFixed(1) + " s por detrás) · comprobaciones " + S.checks + (S.malos ? " · desfases corregidos " + S.malos : "") : " · esperando el juego") + (S.aviso ? " · " + S.aviso : "");
+  }
+  return { arrancarBucle: () => { if (!S.raf) S.raf = requestAnimationFrame(bucle); }, iniciar, alCambiarVista, ganancia, estadoTexto, reconectar: () => { if (S.ses) { S.ses.connect(); pedirEstado(true); } }, preparado: () => !!(S.rom && ENLACE.normalize($("passS").value)), _S: S, _msg: alMensaje, _rom: ponerRom, _huella: () => S.core ? huella() : 0 };
+})();
+window.SNES = SNES;
+SNES.arrancarBucle();
+if (document.body.classList.contains("vsnes")) SNES.alCambiarVista(true);
 </script>
 </body>
 </html>
