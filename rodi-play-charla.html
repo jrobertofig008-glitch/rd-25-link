@@ -25,7 +25,10 @@
   #main { position: fixed; inset: 0; display: flex; flex-direction: column; }
   #iaAviso { text-align: center; font-size: clamp(11px, 3.2vw, 16px); font-weight: 700; color: #cfc9ef; background: #1a1726; padding: 4px 6px; }
   #vtBox { position: relative; flex: 1; min-height: 0; background: var(--bg); overflow: hidden; }
-  #vtImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+  #vtBox video.rvt { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; opacity: 0; -webkit-mask-image: radial-gradient(ellipse 62% 76% at 50% 50%, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse 62% 76% at 50% 50%, #000 70%, transparent 100%); }
+  #vtBox video.rvt.ver { opacity: 1; }
+  #vtBox { background: #000; }
+  #vtBox #subtitulo { z-index: 2; }
   #subtitulo { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 16px; text-align: center; font-size: clamp(18px, 5.5vw, 34px); font-weight: 800; line-height: 1.25; color: #fff;
     text-shadow: 0 2px 4px #000, 0 0 2px #000; background: linear-gradient(to top, rgba(10,10,16,.92), rgba(10,10,16,.7) 70%, rgba(10,10,16,0)); opacity: 0; transition: opacity .25s; }
   #subtitulo.ver { opacity: 1; }
@@ -67,7 +70,7 @@
 
 <div id="main" hidden>
   <div id="iaAviso">🤖 Rodi es una IA · charla en vivo · RODI Play</div>
-  <div id="vtBox"><img id="vtImg" alt=""><div id="subtitulo"></div></div>
+  <div id="vtBox"><div id="subtitulo"></div></div>
   <div id="control">
     <div class="row"><button id="mic">🎤 Micrófono apagado</button><button id="volver" title="Ajustes" style="width:auto">⚙</button></div>
     <div id="oido"><span class="estado">Enciende el micrófono y di «Oye Rodi» y luego tu mensaje.</span></div>
@@ -77,6 +80,7 @@
   </div>
 </div>
 
+<script src="rodi-vtuber.js"></script>
 <script>// ===================== ENLACE RODI PLAY =====================
 // Cifrado de extremo a extremo (AES-GCM, clave de 5 palabras) y transporte con reconexión.
 // Solo viaja texto JSON; cada página acepta únicamente sus tipos de mensaje.
@@ -325,23 +329,16 @@ function hablarSiguiente() {
 }
 
 // ---------------- Rodi Gamer (vTuber) ----------------
-const VT_GESTOS = ["saluda", "contenta", "sorprendida", "triste", "piensa", "animar", "travieso", "emocionado"];
-const VT = { blobs: {}, cur: "", url: "", gesto: "", gestoHasta: 0, timer: 0, habla: false, subTimer: 0, n: 0 };
-["reposo", "hablando"].concat(VT_GESTOS).forEach(n => fetch("rodi-gamer-" + n + ".webp").then(r => r.ok ? r.blob() : null).then(b => { if (b) VT.blobs[n] = b; }).catch(() => {}));
-function vtMostrar(n, reiniciar) {
-  if (VT.cur === n && !reiniciar) return;
-  const viejo = VT.url;
-  VT.url = VT.blobs[n] ? URL.createObjectURL(VT.blobs[n]) : "rodi-gamer-" + n + ".webp" + (reiniciar ? "?v=" + (++VT.n) : "");
-  $("vtImg").src = VT.url; VT.cur = n;
-  if (viejo.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(viejo), 1000);
-}
-function vtActualizar() { if (VT.gesto && Date.now() < VT.gestoHasta) return; VT.gesto = ""; vtMostrar(VT.habla ? "hablando" : "reposo"); }
+const VT_GESTOS = RodiVT.NOMBRES;
+const VT = RodiVT.crear($("vtBox"));
+try { VT.apagar(JSON.parse(localStorage.getItem("tel:ovNo") || "[]")); } catch (e) {}   // las animaciones apagadas en la página del stream
+let vtSubTimer = 0;
 function vtHabla(si, gesto, texto) {
-  VT.habla = si; const sub = $("subtitulo");
-  if (si) { clearTimeout(VT.subTimer); sub.textContent = texto || ""; sub.classList.add("ver"); } else VT.subTimer = setTimeout(() => sub.classList.remove("ver"), 1500);
-  if (si && gesto) { VT.gesto = gesto; VT.gestoHasta = Date.now() + 3000; vtMostrar(gesto, true); clearTimeout(VT.timer); VT.timer = setTimeout(vtActualizar, 3050); } else vtActualizar();
+  const sub = $("subtitulo");
+  if (si) { clearTimeout(vtSubTimer); sub.textContent = texto || ""; sub.classList.add("ver"); } else vtSubTimer = setTimeout(() => sub.classList.remove("ver"), 1500);
+  if (si && gesto) VT.gesto(gesto, 1);
+  VT.habla(si);
 }
-vtMostrar("reposo");
 
 // ---------------- historial ----------------
 function anotar(quien, texto) {
@@ -440,7 +437,8 @@ function iniciarOido() {
     clearTimeout(oido.fin); if (oido.mensaje.trim()) oido.fin = setTimeout(enviarCaptura, 1800);   // pausa = fin del mensaje
   };
   rec.onerror = (ev) => {
-    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { oido.on = false; botonMic(); verOido("✗ El navegador no dio permiso al micrófono. Revisa los permisos del sitio."); }
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { oido.on = false; botonMic(); verOido("✗ El navegador no dio permiso al micrófono (" + ev.error + ", " + location.protocol + (window.isSecureContext ? ", contexto seguro" : ", SIN contexto seguro") + "). Abre esta página por HTTPS en Chrome y permite el micrófono en los permisos del sitio."); }
+    else if (ev.error && ev.error !== "no-speech" && ev.error !== "aborted") verOido("⚠ Reconocimiento de voz: " + ev.error + " (" + location.protocol + "). Reintentando…");
   };
   rec.onend = () => { oido.rec = null; if (oido.modo === "escuchando" && oido.mensaje.trim()) enviarCaptura(); if (oido.on && !oido.pausado) setTimeout(iniciarOido, 250); };
   try { rec.start(); } catch (e) { oido.rec = null; }
@@ -456,10 +454,15 @@ $("mic").onclick = () => {
   if (!SR) { verOido("✗ Este navegador no reconoce la voz: usa Chrome o Edge."); return; }
   oido.on = !oido.on; botonMic();
   if (oido.on) {   // pide el permiso del micrófono de forma explícita (Chrome muestra «Permitir»), y luego escucha
+    if (!window.isSecureContext || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+      oido.on = false; botonMic();
+      verOido("✗ Aquí el micrófono no puede encender: la página no está en un contexto seguro (" + location.protocol + "). Ábrela por un enlace HTTPS en Chrome (no como archivo ni dentro de la vista previa de Drive) y vuelve a encenderlo.");
+      return;
+    }
     verOido("🎤 Pidiendo permiso del micrófono…");
-    (navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: true }) : Promise.resolve(null))
+    navigator.mediaDevices.getUserMedia({ audio: true })
       .then(st => { if (st) st.getTracks().forEach(t => t.stop()); oido.modo = "dormido"; oido.mensaje = ""; iniciarOido(); })
-      .catch(() => { oido.on = false; botonMic(); verOido("✗ Sin permiso del micrófono. Toca el candado junto a la dirección → Permisos → Micrófono → Permitir, y vuelve a encenderlo."); });
+      .catch((e) => { oido.on = false; botonMic(); verOido("✗ Sin permiso del micrófono (" + (e && e.name ? e.name : "error") + "). Toca el candado junto a la dirección → Permisos → Micrófono → Permitir, y vuelve a encenderlo."); });
   }
   else { clearTimeout(oido.fin); clearTimeout(oido.limite); if (oido.rec) try { oido.rec.abort(); } catch (e) {} oido.rec = null; verOido("Micrófono apagado."); }
 };
